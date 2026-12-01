@@ -29,6 +29,16 @@ class ThermalPoseSimple(Node):
         self.mask_pub = self.create_publisher(Image, '/hospibot/pose_mask', 10)
         self.eye_center_pub = self.create_publisher(Point2D, '/face_tracker/eye_center', 10)
         
+        # Who to look at when several people are in view:
+        #  - keep following the person already being followed (the detection nearest
+        #    to where they were last seen), even if someone else is seen more clearly;
+        #  - only after they have been gone for lost_time_s, pick someone new: the
+        #    person with the biggest box, which is normally the one closest to Tele.
+        self.declare_parameter('lost_time_s', 1.0)
+        self.declare_parameter('max_jump_frac', 0.25)   # Largest move between frames, as a share of the image width
+        self.target_center = None   # (x, y) of the followed person's box
+        self.target_time = 0.0
+
         self.get_logger().info('Simple Pose Node started. (No heuristic logic or rotations)')
         
         # Ultralytics-style COCO skeleton palette
@@ -95,6 +105,31 @@ class ThermalPoseSimple(Node):
                 eye_msg.y = float(right_eye[1])
                 self.eye_center_pub.publish(eye_msg)
 
+    def choose_person(self, results, indices, image_width):
+        """Index of the detection to follow, or None while the followed person is briefly lost."""
+        now = self.get_clock().now().nanoseconds / 1e9
+        centers = {i: ((results[i]['bbox'][0] + results[i]['bbox'][2]) / 2.0,
+                       (results[i]['bbox'][1] + results[i]['bbox'][3]) / 2.0) for i in indices}
+        chosen = None
+        if self.target_center is not None:
+            tx, ty = self.target_center
+            nearest = min(indices, key=lambda i: (centers[i][0] - tx) ** 2 + (centers[i][1] - ty) ** 2)
+            jump = ((centers[nearest][0] - tx) ** 2 + (centers[nearest][1] - ty) ** 2) ** 0.5
+            if jump <= self.get_parameter('max_jump_frac').value * image_width:
+                chosen = nearest
+            elif now - self.target_time < self.get_parameter('lost_time_s').value:
+                return None  # Probably the same person, missed for a moment: wait for them
+        if chosen is None:
+            def area(i):
+                x1, y1, x2, y2 = results[i]['bbox']
+                return (x2 - x1) * (y2 - y1)
+            chosen = max(indices, key=area)
+            if self.target_center is not None:
+                self.get_logger().info('Following a different person now.')
+        self.target_center = centers[chosen]
+        self.target_time = now
+        return chosen
+
     def image_callback(self, msg):
         try:
             cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='passthrough')
@@ -122,11 +157,13 @@ class ThermalPoseSimple(Node):
                     
                 indices = cv2.dnn.NMSBoxes(bboxes, scores, 0.6, 0.4)
                 
+                best_det = None
                 if len(indices) > 0:
-                    # Pick the best detection for tracking
-                    best_idx = indices.flatten()[0]
-                    best_det = results[best_idx]
-                    
+                    # Pick the person to follow (see choose_person)
+                    best_idx = self.choose_person(results, [int(i) for i in indices.flatten()], orig_w)
+                    best_det = results[best_idx] if best_idx is not None else None
+
+                if best_det is not None:
                     x1, y1, x2, y2 = best_det['bbox']
                     bb_msg = BoundingBox2D()
                     bb_msg.center.position.x = float((x1 + x2) / 2.0)

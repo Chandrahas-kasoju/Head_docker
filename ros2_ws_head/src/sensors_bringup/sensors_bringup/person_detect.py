@@ -71,6 +71,7 @@ class PersonDetect(Node):
         self.declare_parameter('moving_speed_mps', 0.05)   # Above this a point counts as moving
         self.declare_parameter('follow_gate_m', 0.5)       # Points this close to the person's depth belong to them
         self.declare_parameter('hold_time_s', 3.0)         # Repeat the last points this long without new ones
+        self.declare_parameter('person_switch_frac', 0.25) # Mask jump (share of image width) that means a new person
         self.person_depth = None
         self.person_points = None
         self.person_time = None
@@ -81,6 +82,18 @@ class PersonDetect(Node):
         Callback function to receive the pose mask image.
         """
         self.current_mask = self.bridge.imgmsg_to_cv2(msg, desired_encoding='mono8')
+        # The mask belongs to the person the head follows. If it jumps across the
+        # picture, that is someone else: forget the old person's distance so their
+        # radar points are not carried over to the new person.
+        ys, xs = np.nonzero(self.current_mask)
+        if xs.size == 0:
+            return
+        center = (xs.mean(), ys.mean())
+        last = getattr(self, 'mask_center', None)
+        if last is not None and np.hypot(center[0] - last[0], center[1] - last[1]) > \
+                self.get_parameter('person_switch_frac').value * self.current_mask.shape[1]:
+            self.person_depth = self.person_points = self.person_time = None
+        self.mask_center = center
 
     def quaternion_to_rotation_matrix(self, q):
         """
