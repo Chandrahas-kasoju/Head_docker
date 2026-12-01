@@ -10,7 +10,7 @@ import math
 
 # Tele's face: a patrol robot on duty, drawn with sharp, angular shapes.
 #   On duty  : narrow slit eyes with a sensor bar that scans from side to side, a straight
-#              mouth, a scan line and "ON PATROL" on the status strip. This is the face
+#              mouth and a scan line. (Tele's status is shown on the body screen.) This is the face
 #              whenever Tele is not greeting, also while someone is merely in view; then
 #              the sensor bars follow that person.
 #   Greeting : the person wants to interact -> the same face with a small smile: the
@@ -374,8 +374,7 @@ class RobotFaceNode(Node):
             if not christmas:
                 self.draw_frame()
                 self.draw_scan_line(now, 1.0)
-                status = STATUS_SPEAKING if speaking else STATUS_GREETING if smile > 0.5 else STATUS_ON_DUTY
-                self.draw_status(status, status == STATUS_ON_DUTY, now)
+                # The status strip (ON PATROL, HOW CAN I HELP?) is shown on the body screen now
             self.draw_eyes(notice, smile, openness, background)
             self.draw_brows(notice, smile)
             self.draw_mouth(notice, smile, talk, (200, 30, 40) if christmas else FACE_COLOR)
