@@ -254,8 +254,8 @@ class PersonIntentNode(Node):
         self.last_mode_time = time.time()
 
     def publish_intent(self, out):
-        """Publishes the intent, except while the Christmas show runs."""
-        if self.tele_mode == 'CHRISTMAS':
+        """Publishes the intent, except during the Christmas show and VR teleoperation."""
+        if self.tele_mode in ('CHRISTMAS', 'VR'):
             if time.time() - self.last_mode_time <= 5.0:
                 return
             self.tele_mode = 'PATROL'  # The mode manager went silent

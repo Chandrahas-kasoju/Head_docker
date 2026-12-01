@@ -117,7 +117,7 @@ class FaceTrackerNode(Node):
         """True while something else moves the head: the VR operator or the Christmas show."""
         if self.now_sec() - self.last_vr_time < 2.0:
             return True
-        if self.tele_mode != 'CHRISTMAS':
+        if self.tele_mode not in ('CHRISTMAS', 'VR'):
             return False
         if self.now_sec() - self.last_mode_time > 5.0:
             self.tele_mode = 'WORK'
