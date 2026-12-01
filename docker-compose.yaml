@@ -12,9 +12,12 @@ services:
       #   - VIDEO_GID=${VIDEO_GID}
     image: ros2-head-control
     container_name: tele_head_container
-    # Start the whole head on boot and after a crash. To work in the container by
-    # hand: docker exec -it tele_head_container bash. To stop it: docker stop tele_head_container
-    restart: unless-stopped
+    # Start the whole head on boot and after a crash. "always" also brings it back on
+    # the next boot after a manual docker stop / docker kill ("unless-stopped" did not,
+    # which left the head dark after it had been killed by hand once).
+    # To work in the container by hand: docker exec -it tele_head_container bash
+    # To stop it until the next boot:   docker stop tele_head_container
+    restart: always
     command: /home/docker_user/start_head.sh
     environment:
       - ROS_DISTRO=humble
